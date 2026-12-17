@@ -28,6 +28,20 @@ After reviewing mappings, reconnect the controllers if newly installed rules req
 systemctl --user restart traktor-system-controller.service
 ```
 
+## Architecture and design
+
+A physical control passes through three stages before it can change the Linux desktop. The same F1 knob can serve different purposes across profiles without changing how its HID report is decoded.
+
+| Stage | Responsibility |
+| --- | --- |
+| [Hardware](traktor_controller/hardware.py) | `ControllerRuntime` manages device workers. The F1 HID reader and X1 USB or evdev readers translate device-specific input into a common `ControlEvent`. |
+| [Routing](traktor_controller/router.py) | `EventRouter.emit()` normalizes the event, tracks held controls and looks up mappings by device, control and event kind. The active profile and layer conditions determine which actions run. |
+| [Dispatch](traktor_controller/unified_actions.py) | The desktop dispatcher extends the [base actions](traktor_controller/actions.py) with display and Sway operations. This is the boundary between a mapping and an operating-system command. |
+
+**Two different rates of input.** A moving fader can send many absolute values. The router limits mapped absolute events to one dispatch per key every 40 ms to reduce command traffic. Button presses and releases bypass that throttle so a modifier can still change layers promptly.
+
+**Check a mapping in isolation.** The [inspector](traktor_controller/mapping_inspector.py) uses [mapping rules](traktor_controller/mapping_rules.py) to rehearse an event. [Rehearsal tests](tests/test_mapping_rehearsal.py) exercise the mapping logic independently of a connected controller.
+
 ## Check and find controls
 
 The console opens on **Mappings**, ready to explore without hardware. The setup strip shows the profile name, enabled mapping count and last device check. Use the tabs to switch tools; the strip contains only the next setup action. Its next-action button guides **Check saved profile → Detect devices → Monitor input**, with failures kept retryable. The full profile path is in **Display settings**.
